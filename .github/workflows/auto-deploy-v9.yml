@@ -1,3 +1,4 @@
+
 name: Auto Deploy Đăm Săn AI V9 from ZIP
 
 on:
@@ -9,7 +10,6 @@ on:
       - '.github/workflows/auto-deploy-v9.yml'
   workflow_dispatch:
 
-# Required by GitHub Pages deployment.
 permissions:
   contents: read
   pages: write
@@ -78,7 +78,6 @@ jobs:
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
           echo "Website project: $PROJECT_DIR"
 
-      # Ensures the repository has a GitHub Pages site configured/enabled.
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
         with:
@@ -92,7 +91,7 @@ jobs:
       - name: Install dependencies and build Website
         working-directory: ${{ steps.locate.outputs.project_dir }}
         env:
-          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+          VITE_API_BASE_URL: https://ai-damsan.onrender.com
         shell: bash
         run: |
           set -euo pipefail
