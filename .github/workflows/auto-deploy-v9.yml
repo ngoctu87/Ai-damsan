@@ -1,0 +1,108 @@
+name: Auto Deploy Đăm Săn AI V9 from ZIP
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'dam-san-ai-v9-web-android.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Extract ZIP and build Website
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check ZIP exists and is valid
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_FILE="dam-san-ai-v9-web-android.zip"
+          if [[ ! -f "$ZIP_FILE" ]]; then
+            echo "ERROR: Không tìm thấy $ZIP_FILE ở thư mục gốc repository."
+            exit 1
+          fi
+          unzip -tq "$ZIP_FILE"
+          echo "ZIP hợp lệ."
+
+      - name: Extract project safely
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import PurePosixPath
+
+          archive = "dam-san-ai-v9-web-android.zip"
+          destination = "site-source"
+          with zipfile.ZipFile(archive) as zf:
+              for item in zf.infolist():
+                  path = PurePosixPath(item.filename)
+                  if path.is_absolute() or ".." in path.parts:
+                      raise SystemExit(f"Đường dẫn không an toàn trong ZIP: {item.filename}")
+              zf.extractall(destination)
+          print(f"Đã giải nén {archive} vào {destination}/")
+          PY
+
+      - name: Locate Website project
+        id: locate
+        shell: bash
+        run: |
+          set -euo pipefail
+          PACKAGE_FILE="$(find site-source -maxdepth 5 -type f -name package.json -print -quit)"
+          if [[ -z "$PACKAGE_FILE" ]]; then
+            echo "ERROR: Không tìm thấy package.json trong ZIP."
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$PACKAGE_FILE")"
+          for required in index.html vite.config.js src/main.js; do
+            if [[ ! -f "$PROJECT_DIR/$required" ]]; then
+              echo "ERROR: Thiếu $required trong thư mục Website: $PROJECT_DIR"
+              exit 1
+            fi
+          done
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Website project: $PROJECT_DIR"
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies and build Website
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        env:
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+        run: |
+          npm install
+          npm run build
+
+      - name: Upload Website artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ steps.locate.outputs.project_dir }}/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    runs-on: ubuntu-latest
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+        
